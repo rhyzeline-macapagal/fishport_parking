@@ -62,6 +62,19 @@ export type Billing = {
   total: number;
 };
 
+export type CollectionPeriod = {
+  total: number;
+  count: number;
+};
+
+export type DailyCollection = {
+  date: string;
+  first_half: CollectionPeriod;
+  second_half: CollectionPeriod;
+  outside_shift: CollectionPeriod;
+  daily_total: CollectionPeriod;
+};
+
 const apiUrl = process.env.NEXT_PUBLIC_API_URL;
 
 export async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -78,6 +91,10 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || "Request failed.");
   return data as T;
+}
+
+export function formatCurrency(amount: number): string {
+  return `₱${amount.toFixed(2)}`;
 }
 
 export function formatDate(value: string | null): string {

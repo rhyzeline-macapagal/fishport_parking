@@ -15,6 +15,8 @@ export default function EntrancePage() {
   const [vehicleType, setVehicleType] = useState<VehicleTypeCode | "">("");
   const [vipName, setVipName] = useState("");
   const [vipPurpose, setVipPurpose] = useState("");
+  const [vipNameError, setVipNameError] = useState("");
+  const [vipPurposeError, setVipPurposeError] = useState("");
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -49,6 +51,8 @@ export default function EntrancePage() {
     setPlate("");
     setVipName("");
     setVipPurpose("");
+    setVipNameError("");
+    setVipPurposeError("");
     setVehicleType("");
     setError("");
     setScannerKey(key => key + 1);
@@ -99,21 +103,27 @@ export default function EntrancePage() {
           <input value={cardCode} onChange={e => setCardCode(e.target.value.toUpperCase())} onBlur={() => !card && cardCode && lookup(cardCode)} autoCapitalize="characters" autoComplete="off" className="input-control font-mono text-xl uppercase" placeholder="PF-0001" required />
         </label><button type="button" onClick={() => lookup(cardCode)} disabled={loading || !cardCode} className="guard-action mt-3 bg-ink text-white">Look up card</button></>}
         {card && <>
-          {card.card_type === "vip" && <div className="mt-5 grid gap-4 md:grid-cols-2">
-            <label className="field-label">Name<input value={vipName} onChange={e => setVipName(e.target.value)} maxLength={120} autoComplete="off" className="input-control text-base" required /></label>
-            <label className="field-label">Purpose<input value={vipPurpose} onChange={e => setVipPurpose(e.target.value)} maxLength={255} className="input-control text-base" required /></label>
+          {card.card_type === "vip" && <div className="mt-4 grid grid-cols-2 gap-3">
+            <label className="field-label mb-0 min-w-0">Name
+              <input value={vipName} onChange={e => { setVipName(e.target.value); if (e.target.value.trim()) setVipNameError(""); }} onInvalid={() => setVipNameError("Name is required.")} maxLength={120} autoComplete="off" className="input-control min-h-11 min-w-0 text-base" placeholder="Full name" required />
+              {vipNameError && <span className="mt-1 block text-xs font-semibold text-red-600">{vipNameError}</span>}
+            </label>
+            <label className="field-label mb-0 min-w-0">Purpose
+              <input value={vipPurpose} onChange={e => { setVipPurpose(e.target.value); if (e.target.value.trim()) setVipPurposeError(""); }} onInvalid={() => setVipPurposeError("Purpose is required.")} maxLength={255} autoComplete="off" className="input-control min-h-11 min-w-0 text-base" placeholder="Purpose of visit" required />
+              {vipPurposeError && <span className="mt-1 block text-xs font-semibold text-red-600">{vipPurposeError}</span>}
+            </label>
           </div>}
-          <div className="mt-3 grid grid-cols-2 gap-2 sm:gap-3">
+          <div className={`mt-3 grid gap-2 ${card.card_type === "vip" ? "grid-cols-1" : "grid-cols-2 sm:gap-3"}`}>
             <label className="field-label min-w-0">Card code<input value={cardCode} readOnly autoComplete="off" className="input-control min-w-0 px-2 font-mono text-base uppercase" /></label>
             <label className="field-label min-w-0">Plate number<input value={plate} onChange={e => setPlate(e.target.value.toUpperCase())} maxLength={20} autoCapitalize="characters" autoComplete="off" className="input-control min-w-0 px-2 text-base uppercase" required /></label>
           </div>
           <fieldset className="mt-3"><legend className="field-label">Vehicle type {card.card_type === "vip" && "(optional)"}</legend>
-            <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-5">
-              {VEHICLE_TYPES.map(type => <button type="button" key={type.code} onClick={() => setVehicleType(type.code)} className={`min-h-11 rounded-xl border px-3 py-3 text-sm font-black ${vehicleType === type.code ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 bg-white text-slate-700"}`}>{type.label}</button>)}
-              {card.card_type === "vip" && <button type="button" onClick={() => setVehicleType("")} className={`min-h-11 rounded-xl border px-3 py-3 text-sm font-black ${vehicleType === "" ? "border-slate-500 bg-slate-100 text-slate-700" : "border-slate-200 bg-white text-slate-700"}`}>No vehicle type</button>}
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+              {VEHICLE_TYPES.map(type => <button type="button" key={type.code} onClick={() => setVehicleType(type.code)} className={`min-h-[44px] rounded-xl border px-2 py-2 text-center text-sm font-black leading-tight ${vehicleType === type.code ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 bg-white text-slate-700"}`}>{type.code.replace("W", "-Wheels")}</button>)}
+              {card.card_type === "vip" && <button type="button" onClick={() => setVehicleType("")} className={`min-h-[44px] rounded-xl border px-2 py-2 text-center text-sm font-black leading-tight ${vehicleType === "" ? "border-slate-500 bg-slate-100 text-slate-700" : "border-slate-200 bg-white text-slate-700"}`}>No vehicle</button>}
             </div>
           </fieldset>
-          <button disabled={loading} className="guard-action mt-4 bg-ink text-lg text-white">{loading ? "Assigning…" : "Confirm entry"}</button>
+          <button disabled={loading} className="guard-action mt-4 bg-ink text-lg text-white sm:w-auto">{loading ? "Assigning…" : "Confirm entry"}</button>
         </>}
       </form>}
       {ticket && <div className="mx-auto w-full max-w-md space-y-4"><TicketCard ticket={ticket} /><button type="button" onClick={startAnotherTransaction} className="guard-action bg-blue-600 text-lg text-white sm:w-auto">＋ Scan another QR</button></div>}

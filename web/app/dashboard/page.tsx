@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { apiFetch, formatDate, vehicleLabel } from "../../lib/api";
+import { apiFetch, DailyCollection, formatCurrency, formatDate, vehicleLabel } from "../../lib/api";
 import { Protected } from "../../components/Protected";
 import { StaffBadge } from "../../components/StaffBadge";
 import { Ticket } from "../../lib/api";
@@ -18,6 +18,19 @@ type Insights = {
   top_entrance_guards: RankedGuard[];
   top_exit_guards: RankedGuard[];
 };
+
+function manilaToday(): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Manila",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const year = parts.find(part => part.type === "year")?.value ?? "";
+  const month = parts.find(part => part.type === "month")?.value ?? "";
+  const day = parts.find(part => part.type === "day")?.value ?? "";
+  return `${year}-${month}-${day}`;
+}
 
 function RankingCard({ title, items, hrefValue }: { title: string; items: RankedValue[]; hrefValue: (value: string) => string }) {
   return (
@@ -66,6 +79,11 @@ export default function DashboardPage() {
   const [month, setMonth] = useState("");
   const [day, setDay] = useState("");
   const [availableDates, setAvailableDates] = useState<string[]>([]);
+  const [collectionDate, setCollectionDate] = useState("");
+  const [dailyCollection, setDailyCollection] = useState<DailyCollection | null>(null);
+  const [collectionLoading, setCollectionLoading] = useState(true);
+  const [collectionError, setCollectionError] = useState("");
+  const [collectionRetry, setCollectionRetry] = useState(0);
 
   useEffect(() => {
     const query = new URLSearchParams();
@@ -95,6 +113,36 @@ export default function DashboardPage() {
         setError(e instanceof Error ? e.message : "Could not load dashboard.");
       });
   }, [year, month, day]);
+
+  useEffect(() => {
+    setCollectionDate(manilaToday());
+  }, []);
+
+  useEffect(() => {
+    if (!collectionDate) return;
+    let active = true;
+    const loadCollection = async (showLoading: boolean) => {
+      if (showLoading) {
+        setCollectionLoading(true);
+        setDailyCollection(null);
+      }
+      setCollectionError("");
+      try {
+        const result = await apiFetch<DailyCollection>(`/dashboard/daily-collection?date=${encodeURIComponent(collectionDate)}`);
+        if (active) setDailyCollection(result);
+      } catch (e) {
+        if (active) setCollectionError(e instanceof Error ? e.message : "Could not load daily collection.");
+      } finally {
+        if (active && showLoading) setCollectionLoading(false);
+      }
+    };
+    void loadCollection(true);
+    const interval = window.setInterval(() => { void loadCollection(false); }, 60_000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, [collectionDate, collectionRetry]);
 
   const availableYears = [...new Set(availableDates.map(date => date.slice(0, 4)))].sort((a, b) => b.localeCompare(a));
   const availableMonths = [...new Set(availableDates
@@ -141,6 +189,46 @@ export default function DashboardPage() {
         </label>
       </div>
     </div>
+    <section className="app-surface space-y-3 p-4 sm:space-y-4 sm:p-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <h2 className="text-xl font-black text-ink">Daily Collection</h2>
+        <label className="w-full text-xs font-black uppercase text-slate-500 sm:w-auto">Date
+          <input type="date" aria-label="Daily collection date" value={collectionDate} onChange={e => setCollectionDate(e.target.value || manilaToday())} className="input-control min-h-11 w-full px-3 py-2 text-sm sm:w-auto" />
+        </label>
+      </div>
+      {collectionLoading ? <div className="space-y-3" aria-label="Loading daily collection">
+        <div className="h-28 animate-pulse rounded-2xl bg-slate-100" />
+        <div className="grid grid-cols-2 gap-3">
+          <div className="h-28 animate-pulse rounded-2xl bg-slate-100" />
+          <div className="h-28 animate-pulse rounded-2xl bg-slate-100" />
+        </div>
+      </div> : collectionError ? <div className="rounded-xl bg-red-50 p-4 text-sm font-semibold text-red-700">
+        <p>{collectionError}</p>
+        <button type="button" onClick={() => setCollectionRetry(value => value + 1)} className="mt-3 min-h-11 rounded-xl bg-red-700 px-4 py-2 font-bold text-white">Retry</button>
+      </div> : dailyCollection && <>
+        <article className="app-surface min-w-0 bg-blue-50/70 p-4 sm:p-6">
+          <p className="text-xs font-bold text-slate-500">{collectionDate === manilaToday() ? "Total Collection Today" : `Total Collection · ${collectionDate}`}</p>
+          <p className="truncate text-3xl font-black text-ink sm:text-4xl" title={formatCurrency(dailyCollection.daily_total.total)}>{formatCurrency(dailyCollection.daily_total.total)}</p>
+          <p className="mt-1 text-sm font-semibold text-slate-600">{dailyCollection.daily_total.count} vehicles</p>
+        </article>
+        <div className="grid grid-cols-2 gap-3">
+          <article className="app-surface min-w-0 p-3 sm:p-5">
+            <p className="text-xs font-bold text-slate-500">First Half</p>
+            <p className="truncate text-xs text-slate-500">4:00 AM - 12:00 PM</p>
+            <p className="mt-2 truncate text-lg font-black text-ink sm:text-2xl" title={formatCurrency(dailyCollection.first_half.total)}>{formatCurrency(dailyCollection.first_half.total)}</p>
+            <p className="mt-1 text-xs font-semibold text-slate-600">{dailyCollection.first_half.count} vehicles</p>
+          </article>
+          <article className="app-surface min-w-0 p-3 sm:p-5">
+            <p className="text-xs font-bold text-slate-500">Second Half</p>
+            <p className="truncate text-xs text-slate-500">12:00 PM - 8:00 PM</p>
+            <p className="mt-2 truncate text-lg font-black text-ink sm:text-2xl" title={formatCurrency(dailyCollection.second_half.total)}>{formatCurrency(dailyCollection.second_half.total)}</p>
+            <p className="mt-1 text-xs font-semibold text-slate-600">{dailyCollection.second_half.count} vehicles</p>
+          </article>
+        </div>
+        {dailyCollection.outside_shift.count > 0 && <p className="text-xs font-semibold text-slate-500">Outside shift hours: {formatCurrency(dailyCollection.outside_shift.total)} ({dailyCollection.outside_shift.count} vehicles)</p>}
+        {dailyCollection.daily_total.count === 0 && <p className="text-center text-sm font-semibold text-slate-500">No completed exits for this date.</p>}
+      </>}
+    </section>
     {error && <p className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700">{error}</p>}
     <section className="hero-fishport rounded-2xl border border-white/30 p-6 text-white shadow-lg backdrop-blur-lg sm:p-8">
       <p className="text-2xl font-black sm:text-3xl">Good morning, Administrator!</p>
